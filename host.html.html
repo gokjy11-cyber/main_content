@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>드로잉 배틀 — 진행자용(Host) v4 · 정답설정/타이머/제출수집/중복팀차단/QR생성</title>
+<style>
+ body{font-family:system-ui,Apple SD Gothic Neo,Segoe UI,Roboto,Malgun Gothic,sans-serif;margin:0;background:#0b1220;color:#e8eef9}
+ header{padding:14px 18px;background:#0f172a;border-bottom:1px solid #22324a}
+ h1{font-size:18px;margin:0}
+ .wrap{display:grid;grid-template-columns:360px 1fr;gap:14px;padding:14px}
+ .card{background:#0f172a;border:1px solid #22324a;border-radius:14px;padding:14px}
+ label{display:block;font-size:13px;margin:8px 0 4px;color:#9fb3cf}
+ input,textarea,select,button{width:100%;padding:10px;border-radius:10px;border:1px solid #2b3d62;background:#0b1220;color:#e8eef9}
+ textarea{min-height:96px}
+ button{cursor:pointer}
+ .row{display:flex;gap:8px;align-items:center}
+ .muted{color:#9bb0cf;font-size:12px}
+ .pill{display:inline-block;padding:4px 10px;border:1px solid #2b3d62;border-radius:999px;font-size:12px;margin-right:6px}
+ canvas{background:#0b1220;border:1px dashed #324769;border-radius:12px}
+ .score{font-size:22px}
+ .flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+ .list{display:grid;gap:8px}
+ .small{font-size:12px}
+ .danger{color:#ff9aa2}
+ .ok{color:#86efac}
+ .warn{color:#fbbf24}
+ .tag{border:1px solid #2b3d62;border-radius:999px;padding:2px 8px;font-size:11px;margin-left:6px}
+ .code{font-family:ui-monospace,Menlo,Consolas,monospace;background:#091120;color:#cfe4ff;border:1px solid #22324a;border-radius:10px;padding:10px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+  <h1>드로잉 배틀 — 진행자용(Host) v4 · 정답설정/타이머/제출수집/중복팀차단/QR생성</h1>
+</header>
+<div class="wrap">
+  <aside class="card">
+    <h3 style="margin:0 0 6px">1) 라운드 정답(주가 형태) 설정</h3>
+    <div class="list">
+      <div>
+        <label>샘플 선택</label>
+        <select id="sampleSel"></select>
+      </div>
+      <div>
+        <label>CSV/텍스트 업로드 (y값 열 1개 또는 time,y)</label>
+        <input id="fileCsv" type="file" accept=".csv,.txt" />
+      </div>
+      <div>
+        <label>붙여넣기 (쉼표/줄바꿈 구분)</label>
+        <textarea id="paste"></textarea>
+      </div>
+      <div>
+        <label>직접 그려서 정답 만들기</label>
+        <button id="btnDrawMode">정답 곡선 직접 그리기</button>
+        <div class="muted small">버튼을 누른 뒤 아래 캔버스 전체(좌+우)를 드래그하여 곡선을 그리면 정답으로 저장됩니다.</div>
+      </div>
+      <div class="muted small">정답 시리즈는 자동으로 0~1 범위로 정규화됩니다.</div>
+    </div>
+    <hr style="border:none;border-top:1px solid #22324a;margin:14px 0"/>
+
+    <h3 style="margin:0 0 6px">2) 라운드 코드 생성 & 타이머</h3>
+    <label>라운드 이름</label>
+    <input id="roundName" placeholder="예: ROUND_A" />
+    <div class="row">
+      <div style="flex:1">
+        <label>제한 시간 (초)</label>
+        <input id="durSec" type="number" value="180" min="30" step="10" />
+      </div>
+      <div style="flex:1">
+        <label>시작 지연 (초)</label>
+        <input id="delaySec" type="number" value="10" min="0" step="5" />
+      </div>
+    </div>
+    <button id="btnMakeCode">라운드 코드 생성</button>
+    <div class="muted small">라운드 코드는 참가자용 페이지에 붙여넣으면 <b>힌트(좌측 절반)</b>만 노출되고, 종료시각 이후엔 자동 잠금됩니다.</div>
+    <div id="codeBox" class="code" style="margin-top:10px;display:none"></div>
+
+    <!-- QR 생성 패널 시작 -->
+    <div class="card" style="margin-top:10px">
+      <h4 style="margin:0 0 8px">참가자용 QR 생성</h4>
+      <label>Player 페이지 URL (예: http://노트북IP:8000/player.html)</label>
+      <input id="playerBase" placeholder="http://192.168.x.x:8000/player.html" />
+      <div class="row">
+        <div style="flex:1">
+          <label>기본 팀명(선택)</label>
+          <input id="defaultTeam" placeholder="예: A조" />
+        </div>
+        <div style="flex:1">
+          <label>&nbsp;</label>
+          <button id="btnBuildQR">QR 만들기</button>
+        </div>
+      </div>
+      <div class="muted small">라운드 코드가 생성된 상태에서 Player URL을 입력하고 "QR 만들기"를 누르면 아래에 링크와 QR이 표시됩니다. 온라인 환경이 필요합니다.</div>
+      <div id="shareUrl" class="code" style="margin-top:10px;display:none"></div>
+      <div class="row" style="margin-top:8px">
+        <button id="btnCopyUrl" style="display:none">URL 복사</button>
+        <button id="btnOpenUrl" style="display:none">새 탭에서 열기</button>
+      </div>
+      <div id="qrWrap" style="margin-top:10px;display:none">
+        <img id="qrImg" alt="QR code" style="background:#fff;border-radius:8px;padding:8px"/>
+      </div>
+    </div>
+    <!-- QR 생성 패널 끝 -->
+
+    <hr style="border:none;border-top:1px solid #22324a;margin:14px 0"/>
+
+    <h3 style="margin:0 0 6px">3) 제출 수집/채점 (중복 팀 자동 차단)</h3>
+    <label>참가자 제출(JSON) 불러오기</label>
+    <input id="fileSubs" type="file" multiple accept=".json" />
+    <div id="subsList" class="list"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="btnExportScores">전체 결과 내보내기 (CSV)</button>
+    </div>
+  </aside>
+
+  <main class="card">
+    <div class="flex" style="justify-content:space-between;margin-bottom:8px">
+      <div class="score">프로젝션 화면 (정답은 우측 점선/희미 표시 · 참가자 화면엔 미표시)</div>
+      <div id="timer" class="pill">대기중</div>
+    </div>
+    <canvas id="cv" width="1000" height="540"></canvas>
+    <div class="muted small" style="margin-top:8px">진행자 화면에는 전체 정답이 점선으로 표시되지만, 참가자 화면에는 좌측 힌트만 표시됩니다.</div>
+  </main>
+</div>
+
+<script>
+// ============ 유틸 ============
+function lerp(a,b,t){return a*(1-t)+b*t}
+function linResample(arr, N){ const M=arr.length; if(M===0) return []; const out=[]; for(let i=0;i<N;i++){ const u=i/(N-1); const x=u*(M-1); const j=Math.floor(x); const t=x-j; const y=(j+1<M)?lerp(arr[j],arr[j+1],t):arr[M-1]; out.push(y); } return out; }
+function normalize01(arr){ const mn=Math.min(...arr), mx=Math.max(...arr); const d=mx-mn||1; return arr.map(v=>(v-mn)/d) }
+function parseCsvText(txt){
+  const lines=txt.trim().split(/[\r\n]+/); const ys=[];
+  for(const ln of lines){ const parts=ln.split(/[ ,;\t]+/).filter(Boolean); if(parts.length===1){ ys.push(parseFloat(parts[0])) } else { ys.push(parseFloat(parts[parts.length-1])) } }
+  return ys.filter(v=>Number.isFinite(v))
+}
+function b64(obj){ return btoa(unescape(encodeURIComponent(JSON.stringify(obj)))) }
+function ub64(s){ return JSON.parse(decodeURIComponent(escape(atob(s)))) }
+
+// ============ 샘플 시리즈 ============
+const SAMPLE = {
+  S1: {name:'반도체 회복(샘플)', ys: normalize01([0.5,0.52,0.49,0.53,0.56,0.6,0.58,0.62,0.68,0.73,0.71,0.76,0.8,0.78,0.83,0.87,0.9,0.88,0.92,0.95])},
+  S2: {name:'원유 급등 후 조정(샘플)', ys: normalize01([0.4,0.42,0.45,0.5,0.62,0.8,0.9,0.84,0.78,0.7,0.66,0.64,0.65,0.67,0.7,0.68,0.66,0.64,0.63,0.62])},
+  S3: {name:'박스권 실패(샘플)', ys: normalize01([0.6,0.59,0.61,0.6,0.61,0.6,0.62,0.61,0.6,0.58,0.6,0.59,0.57,0.55,0.56,0.57,0.56,0.55,0.56,0.54])}
+}
+
+// ============ 상태 ============
+let gtSeries = SAMPLE.S1.ys.slice(); // ground truth (0~1)
+let drawMode = false; // 정답 직접 그리기 모드
+let strokes=[]; let current=null; // 정답 드로잉용
+
+// ============ UI 바인딩 ============
+const sampleSel = document.getElementById('sampleSel');
+Object.entries(SAMPLE).forEach(([k,v])=>{ const opt=document.createElement('option'); opt.value=k; opt.textContent=v.name; sampleSel.appendChild(opt) });
+sampleSel.value='S1';
+sampleSel.addEventListener('change',()=>{ gtSeries = SAMPLE[sampleSel.value].ys.slice(); draw() })
+
+document.getElementById('fileCsv').addEventListener('change', e=>{
+  const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>{ const ys=parseCsvText(r.result); if(ys.length<5){ alert('유효한 숫자열을 찾지 못했습니다.'); return; } gtSeries = normalize01(linResample(ys, 240)); draw(); }; r.readAsText(f,'utf-8');
+})
+
+document.getElementById('paste').addEventListener('blur', e=>{
+  const txt=e.target.value; if(!txt.trim()) return; const raw=txt.split(/[ ,\n\r\t;]+/).map(Number).filter(x=>Number.isFinite(x)); if(raw.length<5){return}
+  gtSeries = normalize01(linResample(raw,240)); draw();
+})
+
+const cv = document.getElementById('cv'); const ctx=cv.getContext('2d');
+function pxX(u){ return 40 + u*(cv.width-80) }
+function pxY(v){ const pad=30, h=cv.height-2*pad; return pad + (1-v)*h }
+
+function draw(){
+  ctx.clearRect(0,0,cv.width,cv.height);
+  // grid
+  ctx.strokeStyle='#22324a'; ctx.lineWidth=1; for(let i=0;i<=10;i++){ const y=pxY(i/10); ctx.beginPath(); ctx.moveTo(40,y); ctx.lineTo(cv.width-40,y); ctx.stroke(); }
+  const N=gtSeries.length, half=Math.floor(N/2);
+  // left hint (pink)
+  ctx.strokeStyle='#f472b6'; ctx.lineWidth=2; ctx.beginPath(); for(let i=0;i<half;i++){ const u=i/(N-1), x=pxX(u), y=pxY(gtSeries[i]); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y) } ctx.stroke();
+  // full answer (green dotted) — 진행자 화면에만 희미하게
+  ctx.strokeStyle='rgba(74,222,128,0.45)'; ctx.setLineDash([5,8]); ctx.lineWidth=1.5; ctx.beginPath(); for(let i=0;i<N;i++){ const u=i/(N-1), x=pxX(u), y=pxY(gtSeries[i]); if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y) } ctx.stroke(); ctx.setLineDash([]);
+
+  if(drawMode){ // 정답 직접 그리기용 레이어
+    ctx.strokeStyle='#60a5fa'; ctx.lineWidth=3; ctx.lineJoin='round'; ctx.lineCap='round';
+    strokes.forEach(st=>{ ctx.beginPath(); st.forEach((p,j)=>{ if(j===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y) }); ctx.stroke() })
+  }
+}
+
+draw();
+
+// 정답 직접 그리기 모드
+function startD(e){ if(!drawMode) return; const b=cv.getBoundingClientRect(); const x=(e.touches?e.touches[0].clientX:e.clientX)-b.left; const y=(e.touches?e.touches[0].clientY:e.clientY)-b.top; current=[{x,y}] }
+function moveD(e){ if(!current) return; const b=cv.getBoundingClientRect(); const x=(e.touches?e.touches[0].clientX:e.clientX)-b.left; const y=(e.touches?e.touches[0].clientY:e.clientY)-b.top; current.push({x,y}); draw() }
+function endD(){ if(current){ strokes.push(current); current=null; draw() } }
+cv.addEventListener('mousedown',startD); cv.addEventListener('mousemove',moveD); window.addEventListener('mouseup',endD);
+cv.addEventListener('touchstart',startD,{passive:true}); cv.addEventListener('touchmove',moveD,{passive:true}); window.addEventListener('touchend',endD);
+
+document.getElementById('btnDrawMode').addEventListener('click',()=>{
+  if(!drawMode){ drawMode=true; strokes=[]; alert('정답 그리기 모드입니다. 곡선을 그린 뒤 다시 버튼을 눌러 저장하세요.'); }
+  else{
+    // strokes -> series
+    const pts = strokes.flat(); if(pts.length<20){ alert('조금 더 길게 그려주세요.'); return; }
+    const xs=pts.map(p=> (p.x-40)/(cv.width-80) ); const ys=pts.map(p=> 1- (p.y-30)/(cv.height-60) );
+    const idx=xs.map((v,i)=>i).sort((a,b)=>xs[a]-xs[b]); const X=idx.map(i=>xs[i]); const Y=idx.map(i=>ys[i]);
+    const resY = normalize01(linResample(Y,240)); gtSeries = resY; drawMode=false; strokes=[]; draw(); alert('정답이 저장되었습니다.');
+  }
+})
+
+// 라운드 코드 생성 & 타이머
+let lockUntil = null; let roundMeta = null; const timerEl=document.getElementById('timer');
+function tick(){ if(!lockUntil){ timerEl.textContent='대기중'; return; } const now=Date.now(); if(now<roundMeta.startAt){ timerEl.textContent='시작까지 '+Math.ceil((roundMeta.startAt-now)/1000)+'s'; return; } const left = Math.max(0, Math.floor((lockUntil-now)/1000)); timerEl.textContent = left>0 ? ('남은시간 '+left+'s') : '종료'; requestAnimationFrame(tick) }
+
+document.getElementById('btnMakeCode').addEventListener('click',()=>{
+  const name = (document.getElementById('roundName').value||'ROUND');
+  const dur = Math.max(10, parseInt(document.getElementById('durSec').value||180));
+  const delay = Math.max(0, parseInt(document.getElementById('delaySec').value||10));
+  const startAt = Date.now()+delay*1000; const endAt=startAt+dur*1000;
+  const payload = { name, startAt, endAt, series: gtSeries };
+  const code = b64(payload);
+  document.getElementById('codeBox').style.display='block';
+  document.getElementById('codeBox').textContent = code;
+  roundMeta = {startAt, endAt, name, code}; lockUntil=endAt; tick();
+  alert('라운드 코드가 생성되었습니다. 참가자용 페이지에 이 코드를 붙여넣으세요.');
+})
+
+// ==== QR 생성 로직 (quickchart.io 사용; 온라인 필요) ====
+(function(){
+  const btn = document.getElementById('btnBuildQR');
+  if(!btn) return;
+  btn.addEventListener('click',()=>{
+    const base = (document.getElementById('playerBase').value||'').trim();
+    const team = (document.getElementById('defaultTeam').value||'').trim();
+    if(!base){ alert('Player 페이지 URL을 입력해주세요.'); return; }
+    const codeBox = document.getElementById('codeBox');
+    const code = (codeBox && codeBox.textContent.trim()) || '';
+    if(!code){ alert('먼저 라운드 코드를 생성하세요.'); return; }
+    const url = `${base}?code=${encodeURIComponent(code)}${team?`&team=${encodeURIComponent(team)}`:''}`;
+    const share = document.getElementById('shareUrl'); share.style.display='block'; share.textContent=url;
+    const api = 'https://quickchart.io/qr';
+    const img = document.getElementById('qrImg'); img.src = `${api}?text=${encodeURIComponent(url)}&margin=1&size=240`;
+    document.getElementById('qrWrap').style.display='block';
+    document.getElementById('btnCopyUrl').style.display='inline-block';
+    document.getElementById('btnOpenUrl').style.display='inline-block';
+  });
+  const btnCopy = document.getElementById('btnCopyUrl');
+  if(btnCopy){ btnCopy.addEventListener('click',()=>{ const s=document.getElementById('shareUrl'); navigator.clipboard.writeText(s.textContent).then(()=>alert('URL 복사 완료')); }); }
+  const btnOpen = document.getElementById('btnOpenUrl');
+  if(btnOpen){ btnOpen.addEventListener('click',()=>{ const s=document.getElementById('shareUrl'); if(s.textContent) window.open(s.textContent,'_blank'); }); }
+})();
+
+// 제출 불러와 채점 (DTW/방향/피크) + 중복 팀 자동 차단
+function dtw(a,b){ const n=a.length,m=b.length; const dp=Array.from({length:n+1},()=>Array(m+1).fill(Infinity)); dp[0][0]=0; for(let i=1;i<=n;i++){ for(let j=1;j<=m;j++){ const c=Math.abs(a[i-1]-b[j-1]); dp[i][j]=c+Math.min(dp[i-1][j],dp[i][j-1],dp[i-1][j-1]); } } return dp[n][m]/(n+m) }
+function sign(x){return x>0?1:x<0?-1:0}
+function peaks(arr){ const P=[],T=[]; for(let i=1;i<arr.length-1;i++){ if(arr[i]>arr[i-1]&&arr[i]>arr[i+1]) P.push(i); if(arr[i]<arr[i-1]&&arr[i]<arr[i+1]) T.push(i); } return {P,T} }
+function resampleToN(xs,ys,n){ const out=[]; for(let i=0;i<n;i++){ const u=i/(n-1); let j=0; while(j<xs.length-1 && xs[j+1]<u) j++; const t=(u-xs[j])/(xs[j+1]-xs[j]); out.push(ys[j]*(1-t)+ys[j+1]*t) } return out }
+
+function scoreOne(sub){
+  const N=120; const gt=gtSeries; const half=Math.floor(gt.length/2); const gtR=gt.slice(half); const gtXs=Array.from({length:gtR.length},(_,i)=>0.5+i/(gt.length-1)); const ref=resampleToN(gtXs, gtR, N);
+  const pts=sub.strokes; const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y); const idx=xs.map((v,i)=>i).sort((a,b)=>a-b); const X=idx.map(i=>xs[i]); const Y=idx.map(i=>ys[i]); const usr=resampleToN(X,Y,N);
+  const d=dtw(usr,ref); const dtwScore=Math.max(0,Math.min(100,Math.round(100*(1-d/0.15))));
+  let agree=0; for(let i=1;i<N;i++){ if(sign(ref[i]-ref[i-1])===sign(usr[i]-usr[i-1])) agree++; }
+  const dirScore=Math.round(100*agree/(N-1));
+  const pkR=peaks(ref), pkU=peaks(usr);
+  function matchRate(A,B){ if(A.length===0||B.length===0) return 0; const used=new Set(); let hit=0; A.forEach(ai=>{ let best=-1,bd=1e9; B.forEach((bj,j)=>{ if(used.has(j)) return; const d=Math.abs(ai-bj); if(d<bd){ bd=d; best=j; } }); if(bd<=Math.round(N*0.07)){ used.add(best); hit++; } }); return hit/Math.max(A.length,B.length); }
+  const pntScore=Math.round(100*(0.5*matchRate(pkR.P,pkU.P)+0.5*matchRate(pkR.T,pkU.T)));
+  const final=Math.round(0.5*dtwScore+0.3*dirScore+0.2*pntScore);
+  return {final, dtw:dtwScore, direction:dirScore, peaks:pntScore}
+}
+
+const subsList=document.getElementById('subsList');
+const allSubs=[]; const seenTeams=new Set();
+document.getElementById('fileSubs').addEventListener('change', e=>{
+  const files=[...e.target.files]; if(!files.length) return;
+  files.forEach(f=>{ const r=new FileReader(); r.onload=()=>{ try{ const data=JSON.parse(r.result); if(!data || !data.team || !data.strokes){ throw new Error('형식 불일치'); }
+      const team=data.team.trim();
+      if(seenTeams.has(team)){
+        const div=document.createElement('div'); div.className='card'; div.innerHTML=`<div class="row" style="justify-content:space-between"><div><b>${team}</b> <span class="tag warn">중복 제출 무시됨</span></div><div class="muted small">${data.meta?.name||''}</div></div>`; subsList.appendChild(div); return;
+      }
+      seenTeams.add(team);
+      const sc=scoreOne(data); allSubs.push({team, scores:sc});
+      const div=document.createElement('div'); div.className='card'; div.innerHTML=`<div class="row" style="justify-content:space-between"><div><b>${team}</b> <span class="tag ok">채택</span> <span class="muted small">${data.meta?.name||''}</span></div><div><b>${sc.final}</b>점 <span class="muted small">(DTW ${sc.dtw} · 방향 ${sc.direction} · 피크 ${sc.peaks})</span></div></div>`; subsList.appendChild(div);
+    }catch(err){ alert('JSON 파싱 실패: '+f.name) } }; r.readAsText(f,'utf-8'); });
+})
+
+document.getElementById('btnExportScores').addEventListener('click',()=>{
+  if(!allSubs.length){ alert('제출이 없습니다.'); return; }
+  const rows=['team,final,dtw,direction,peaks'];
+  allSubs.forEach(s=>rows.push(`${s.team},${s.scores.final},${s.scores.dtw},${s.scores.direction},${s.scores.peaks}`));
+  const blob=new Blob([rows.join('\n')],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='scores.csv'; a.click(); URL.revokeObjectURL(a.href);
+})
+
+draw();
+</script>
+</body>
+</html>
